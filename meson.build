@@ -39,6 +39,7 @@ endif
 
 wlroots        = dependency('wlroots-0.20', fallback: ['wlroots', 'wlroots'])
 wayland_server = dependency('wayland-server')
+libdrm         = dependency('libdrm')
 xkbcommon      = dependency('xkbcommon')
 math           = cc.find_library('m')
 
@@ -93,6 +94,7 @@ endif
 cage_sources = [
   'cage.c',
   'idle_inhibit_v1.c',
+  'late.c',
   'output.c',
   'picture.c',
   'seat.c',
@@ -113,6 +115,7 @@ executable(
   dependencies: [
     wayland_server,
     wlroots,
+    libdrm,
     xkbcommon,
     math,
   ],

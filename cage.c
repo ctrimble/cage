@@ -54,6 +54,7 @@
 #endif
 
 #include "idle_inhibit_v1.h"
+#include "late.h"
 #include "output.h"
 #include "picture.h"
 #include "seat.h"
@@ -231,6 +232,11 @@ handle_signal(int signal, void *data)
 	case SIGTERM:
 		server_terminate(server);
 		return 0;
+	case SIGUSR1:
+		if (server->late) {
+			late_take_screen(server);
+		}
+		return 0;
 	default:
 		return 0;
 	}
@@ -250,6 +256,8 @@ usage(FILE *file, const char *cage)
 		" -m last Use only the last connected output\n"
 		" -s\t Allow VT switching\n"
 		" -v\t Show the version number and exit\n"
+		" -w WxH Start without the screen, on a pretend one of this size. On SIGUSR1 take the\n"
+		"\t real one, and fade from what it shows (or the -i picture) into the windows\n"
 		"\n"
 		" Use -- when you want to pass arguments to APPLICATION\n",
 		cage);
@@ -259,7 +267,7 @@ static bool
 parse_args(struct cg_server *server, int argc, char *argv[])
 {
 	int c;
-	while ((c = getopt(argc, argv, "dDhi:m:sv")) != -1) {
+	while ((c = getopt(argc, argv, "dDhi:m:svw:")) != -1) {
 		switch (c) {
 		case 'd':
 			server->xdg_decoration = true;
@@ -286,6 +294,13 @@ parse_args(struct cg_server *server, int argc, char *argv[])
 		case 'v':
 			fprintf(stdout, "Cage version " CAGE_VERSION "\n");
 			exit(0);
+		case 'w':
+			server->late = late_create(optarg);
+			if (!server->late) {
+				usage(stderr, argv[0]);
+				return false;
+			}
+			break;
 		default:
 			usage(stderr, argv[0]);
 			return false;
@@ -333,7 +348,13 @@ main(int argc, char *argv[])
 	struct wl_event_source *sigint_source = wl_event_loop_add_signal(event_loop, SIGINT, handle_signal, &server);
 	struct wl_event_source *sigterm_source = wl_event_loop_add_signal(event_loop, SIGTERM, handle_signal, &server);
 
-	server.backend = wlr_backend_autocreate(event_loop, &server.session);
+	struct wl_event_source *sigusr1_source = NULL;
+	if (server.late) {
+		sigusr1_source = wl_event_loop_add_signal(event_loop, SIGUSR1, handle_signal, &server);
+		server.backend = late_backend_create(server.late, event_loop);
+	} else {
+		server.backend = wlr_backend_autocreate(event_loop, &server.session);
+	}
 	if (!server.backend) {
 		wlr_log(WLR_ERROR, "Unable to create the wlroots backend");
 		ret = 1;
@@ -381,7 +402,7 @@ main(int argc, char *argv[])
 	}
 
 	/* Without its picture Cage is still useful. */
-	if (server.picture && !picture_show(&server, server.picture)) {
+	if (server.picture && !server.late && !picture_show(&server, server.picture)) {
 		wlr_log(WLR_ERROR, "Starting without the picture");
 		server.picture = NULL;
 	}
@@ -672,6 +693,11 @@ end:
 
 	wl_event_source_remove(sigint_source);
 	wl_event_source_remove(sigterm_source);
+	if (sigusr1_source) {
+		wl_event_source_remove(sigusr1_source);
+	}
+	late_destroy(server.late);
+	server.late = NULL;
 	if (sigchld_source) {
 		wl_event_source_remove(sigchld_source);
 	}

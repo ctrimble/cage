@@ -34,6 +34,7 @@
 #include <wlr/util/log.h>
 #include <wlr/util/region.h>
 
+#include "late.h"
 #include "output.h"
 #include "seat.h"
 #include "server.h"
@@ -101,7 +102,7 @@ output_layout_remove(struct cg_output *output)
 static bool
 output_commit_state(struct cg_output *output, struct wlr_output_state *state)
 {
-	if (output->server->picture && !(state->committed & WLR_OUTPUT_STATE_BUFFER) &&
+	if ((output->server->picture || output->server->late) && !(state->committed & WLR_OUTPUT_STATE_BUFFER) &&
 	    !wlr_scene_output_build_state(output->scene_output, state, NULL)) {
 		wlr_log(WLR_ERROR, "Unable to draw the picture for output %s", output->wlr_output->name);
 	}
@@ -153,6 +154,9 @@ handle_output_frame(struct wl_listener *listener, void *data)
 		return;
 	}
 
+	if (output->server->late) {
+		late_handle_frame(output->server, output->wlr_output);
+	}
 	wlr_scene_output_commit(output->scene_output, NULL);
 
 	struct timespec now = {0};
@@ -331,7 +335,13 @@ handle_new_output(struct wl_listener *listener, void *data)
 
 	wlr_log(WLR_DEBUG, "Enabling new output %s", wlr_output->name);
 	if (output_commit_state(output, &state)) {
-		output_layout_add_auto(output);
+		if (server->late && server->late->taking) {
+			/* In the same place as the pretend one, so that no window changes its size. */
+			output_layout_add(output, 0, 0);
+			server->late->screen = wlr_output;
+		} else {
+			output_layout_add_auto(output);
+		}
 	}
 	wlr_output_state_finish(&state);
 

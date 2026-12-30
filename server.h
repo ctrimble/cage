@@ -73,6 +73,9 @@ struct cg_server {
 	/* Shown behind every window, from the first frame on; or NULL. */
 	const char *picture;
 
+	/* Set if Cage starts without the screen and takes it later (late.c). */
+	struct cg_late *late;
+
 	bool xdg_decoration;
 	bool allow_vt_switch;
 	bool return_app_code;
