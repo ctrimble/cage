@@ -12,6 +12,9 @@ struct cg_output {
 	struct wlr_output *wlr_output;
 	struct wlr_scene_output *scene_output;
 
+	/* Set while the output still shows what was there before Cage started. */
+	bool waiting_for_view;
+
 	struct wl_listener commit;
 	struct wl_listener request_state;
 	struct wl_listener destroy;

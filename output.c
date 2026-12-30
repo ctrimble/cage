@@ -131,6 +131,25 @@ output_disable(struct cg_output *output)
 	output_layout_remove(output);
 }
 
+static bool
+output_commit_first_view(struct cg_output *output)
+{
+	if (wlr_scene_output_commit(output->scene_output, NULL)) {
+		return true;
+	}
+
+	/* The output can't switch to our buffers without a modeset. */
+	wlr_log(WLR_DEBUG, "Falling back to a modeset on output %s", output->wlr_output->name);
+
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	bool ok = wlr_scene_output_build_state(output->scene_output, &state, NULL) &&
+		  wlr_output_commit_state(output->wlr_output, &state);
+	wlr_output_state_finish(&state);
+	return ok;
+}
+
 static void
 handle_output_frame(struct wl_listener *listener, void *data)
 {
@@ -140,7 +159,14 @@ handle_output_frame(struct wl_listener *listener, void *data)
 		return;
 	}
 
-	wlr_scene_output_commit(output->scene_output, NULL);
+	if (output->waiting_for_view) {
+		if (wl_list_empty(&output->server->views)) {
+			return;
+		}
+		output->waiting_for_view = !output_commit_first_view(output);
+	} else {
+		wlr_scene_output_commit(output->scene_output, NULL);
+	}
 
 	struct timespec now = {0};
 	clock_gettime(CLOCK_MONOTONIC, &now);
@@ -305,9 +331,18 @@ handle_new_output(struct wl_listener *listener, void *data)
 		output_disable(next);
 	}
 
-	wlr_log(WLR_DEBUG, "Enabling new output %s", wlr_output->name);
-	if (wlr_output_commit_state(wlr_output, &state)) {
+	if (wlr_output->enabled && wlr_output->current_mode && wlr_output->current_mode == state.mode) {
+		/* The output is already on in the mode we want, for example because
+		 * of a boot splash. A modeset now would replace that with black, so
+		 * leave it alone until there is a view to show. */
+		wlr_log(WLR_DEBUG, "New output %s is already enabled, waiting for a view", wlr_output->name);
+		output->waiting_for_view = true;
 		output_layout_add_auto(output);
+	} else {
+		wlr_log(WLR_DEBUG, "Enabling new output %s", wlr_output->name);
+		if (wlr_output_commit_state(wlr_output, &state)) {
+			output_layout_add_auto(output);
+		}
 	}
 
 	view_position_all(output->server);
