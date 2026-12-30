@@ -55,6 +55,7 @@
 
 #include "idle_inhibit_v1.h"
 #include "output.h"
+#include "picture.h"
 #include "seat.h"
 #include "server.h"
 #include "view.h"
@@ -244,6 +245,7 @@ usage(FILE *file, const char *cage)
 		" -d\t Don't draw client side decorations, when possible\n"
 		" -D\t Enable debug logging\n"
 		" -h\t Display this help message\n"
+		" -i file Show a picture (PPM) behind the windows, from the first frame on\n"
 		" -m extend Extend the display across all connected outputs (default)\n"
 		" -m last Use only the last connected output\n"
 		" -s\t Allow VT switching\n"
@@ -257,7 +259,7 @@ static bool
 parse_args(struct cg_server *server, int argc, char *argv[])
 {
 	int c;
-	while ((c = getopt(argc, argv, "dDhm:sv")) != -1) {
+	while ((c = getopt(argc, argv, "dDhi:m:sv")) != -1) {
 		switch (c) {
 		case 'd':
 			server->xdg_decoration = true;
@@ -268,6 +270,9 @@ parse_args(struct cg_server *server, int argc, char *argv[])
 		case 'h':
 			usage(stdout, argv[0]);
 			return false;
+		case 'i':
+			server->picture = optarg;
+			break;
 		case 'm':
 			if (strcmp(optarg, "last") == 0) {
 				server->output_mode = CAGE_MULTI_OUTPUT_MODE_LAST;
@@ -373,6 +378,12 @@ main(int argc, char *argv[])
 		wlr_log(WLR_ERROR, "Unable to create scene");
 		ret = 1;
 		goto end;
+	}
+
+	/* Without its picture Cage is still useful. */
+	if (server.picture && !picture_show(&server, server.picture)) {
+		wlr_log(WLR_ERROR, "Starting without the picture");
+		server.picture = NULL;
 	}
 
 	server.scene_output_layout = wlr_scene_attach_output_layout(server.scene, server.output_layout);

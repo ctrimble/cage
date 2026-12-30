@@ -70,6 +70,9 @@ struct cg_server {
 
 	struct wlr_foreign_toplevel_manager_v1 *foreign_toplevel_manager;
 
+	/* Shown behind every window, from the first frame on; or NULL. */
+	const char *picture;
+
 	bool xdg_decoration;
 	bool allow_vt_switch;
 	bool return_app_code;

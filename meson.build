@@ -94,6 +94,7 @@ cage_sources = [
   'cage.c',
   'idle_inhibit_v1.c',
   'output.c',
+  'picture.c',
   'seat.c',
   'view.c',
   'xdg_shell.c',
